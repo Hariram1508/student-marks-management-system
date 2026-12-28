@@ -1,37 +1,172 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, NavLink, Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter as Router, Routes, Route, NavLink, useLocation } from 'react-router-dom';
 import Dashboard from './pages/Dashboard';
 import Students from './pages/Students';
 import Marks from './pages/Marks';
 import Reports from './pages/Reports';
+import { ToastProvider } from './components/ToastContext';
+import {
+  BookIcon,
+  CloseIcon,
+  DashboardIcon,
+  GradCapIcon,
+  MenuIcon,
+  MoonIcon,
+  ReportIcon,
+  SunIcon,
+  UsersIcon,
+} from './components/Icons';
 import './App.css';
 
-function App() {
+const PAGE_TITLES = {
+  '/': 'Dashboard',
+  '/students': 'Students',
+  '/marks': 'Marks',
+  '/reports': 'Reports',
+};
+
+function AppLayout({ theme, toggleTheme }) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+  const currentTitle = PAGE_TITLES[location.pathname] || 'Student Marks';
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
+
   return (
-    <Router>
-      <div className="app-shell">
-        <nav className="navbar navbar-expand navbar-dark app-navbar no-print">
-          <div className="container">
-            <Link className="navbar-brand fw-semibold" to="/">Student Marks</Link>
-            <div className="navbar-nav ms-auto">
-              <NavLink className="nav-link" to="/" end>Dashboard</NavLink>
-              <NavLink className="nav-link" to="/students">Students</NavLink>
-              <NavLink className="nav-link" to="/marks">Marks</NavLink>
-              <NavLink className="nav-link" to="/reports">Reports</NavLink>
-            </div>
+    <div className="app-layout">
+      {sidebarOpen && (
+        <div
+          className="sidebar-overlay no-print"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside className={`app-sidebar no-print ${sidebarOpen ? 'is-open' : ''}`}>
+        <div className="sidebar-brand">
+          <span className="brand-badge">
+            <GradCapIcon width={20} height={20} />
+          </span>
+          <div>
+            <div className="brand-name">Student Marks</div>
+            <div className="brand-sub">Academic Manager</div>
           </div>
+          <button
+            type="button"
+            className="icon-btn sidebar-close-btn ms-auto"
+            aria-label="Close navigation"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <CloseIcon width={18} height={18} />
+          </button>
+        </div>
+
+        <nav className="sidebar-nav" aria-label="Primary navigation">
+          <div className="nav-section-label">Overview</div>
+          <NavLink className="sidebar-link" to="/" end>
+            <DashboardIcon />
+            <span>Dashboard</span>
+          </NavLink>
+
+          <div className="nav-section-label">Management</div>
+          <NavLink className="sidebar-link" to="/students">
+            <UsersIcon />
+            <span>Students</span>
+          </NavLink>
+          <NavLink className="sidebar-link" to="/marks">
+            <BookIcon />
+            <span>Marks</span>
+          </NavLink>
+          <NavLink className="sidebar-link" to="/reports">
+            <ReportIcon />
+            <span>Reports</span>
+          </NavLink>
         </nav>
-        <main className="container app-content">
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/students" element={<Students />} />
-            <Route path="/marks" element={<Marks />} />
-            <Route path="/reports" element={<Reports />} />
-            <Route path="*" element={<div className="card app-card empty-state">Page not found.</div>} />
-          </Routes>
+
+        <div className="sidebar-footer">
+          <button
+            type="button"
+            className="theme-toggle-btn"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          >
+            {theme === 'dark' ? <SunIcon width={17} height={17} /> : <MoonIcon width={17} height={17} />}
+            <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+          </button>
+        </div>
+      </aside>
+
+      <div className="app-main-area">
+        <header className="app-topbar no-print">
+          <div className="d-flex align-items-center gap-3">
+            <button
+              type="button"
+              className="icon-btn menu-btn"
+              aria-label="Open navigation"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <MenuIcon width={20} height={20} />
+            </button>
+            <div className="topbar-title">{currentTitle}</div>
+          </div>
+
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              className="icon-btn topbar-theme-btn"
+              onClick={toggleTheme}
+              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            >
+              {theme === 'dark' ? <SunIcon width={18} height={18} /> : <MoonIcon width={18} height={18} />}
+            </button>
+          </div>
+        </header>
+
+        <main className="app-content">
+          <div className="container-fluid px-0">
+            <Routes>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/students" element={<Students />} />
+              <Route path="/marks" element={<Marks />} />
+              <Route path="/reports" element={<Reports />} />
+              <Route path="*" element={<div className="card app-card empty-state">Page not found.</div>} />
+            </Routes>
+          </div>
         </main>
       </div>
-    </Router>
+    </div>
+  );
+}
+
+function App() {
+  const [theme, setTheme] = useState(() => {
+    try {
+      return window.localStorage.getItem('smms-theme') || 'light';
+    } catch (_) {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem('smms-theme', theme);
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
+  return (
+    <ToastProvider>
+      <Router>
+        <AppLayout theme={theme} toggleTheme={toggleTheme} />
+      </Router>
+    </ToastProvider>
   );
 }
 
