@@ -95,6 +95,10 @@ function AppLayout({ theme, toggleTheme }) {
             <BookIcon />
             <span>Marks & Exams</span>
           </NavLink>
+          <NavLink className="sidebar-link" to="/attendance">
+            <CalendarIcon />
+            <span>Attendance</span>
+          </NavLink>
           <NavLink className="sidebar-link" to="/reports">
             <ReportIcon />
             <span>Reports & Cards</span>
@@ -158,6 +162,7 @@ function AppLayout({ theme, toggleTheme }) {
               <Route path="/" element={<Dashboard />} />
               <Route path="/students" element={<Students />} />
               <Route path="/marks" element={<Marks />} />
+              <Route path="/attendance" element={<Attendance />} />
               <Route path="/reports" element={<Reports />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<div className="card app-card empty-state">Page not found.</div>} />

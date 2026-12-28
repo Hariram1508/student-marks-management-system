@@ -1,10 +1,13 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import api from '../services/api';
 import Avatar from './Avatar';
 import { CloseIcon, GradCapIcon, PrinterIcon } from './Icons';
 import { getGradeInfo, getStudentSummary } from '../utils/grades';
 import { getSchoolConfig } from '../utils/schoolConfig';
 
 function StudentProfileModal({ student, marks, rank, examTermLabel, onClose }) {
+  const [attendanceInfo, setAttendanceInfo] = useState(null);
+
   useEffect(() => {
     const handleKey = (event) => {
       if (event.key === 'Escape') {
@@ -18,6 +21,16 @@ function StudentProfileModal({ student, marks, rank, examTermLabel, onClose }) {
       document.body.classList.remove('modal-open-lock');
     };
   }, [onClose]);
+
+  useEffect(() => {
+    if (!student?.id) return;
+    api.get('/attendance/summary')
+      .then((res) => {
+        const match = res.data.find((row) => Number(row.student_id) === Number(student.id));
+        setAttendanceInfo(match || null);
+      })
+      .catch(() => setAttendanceInfo(null));
+  }, [student?.id]);
 
   if (!student) return null;
 
@@ -94,6 +107,11 @@ function StudentProfileModal({ student, marks, rank, examTermLabel, onClose }) {
                   <span className="class-chip">ID #{student.id}</span>
                   {rank != null && (
                     <span className={`rank-badge ${rank === 1 ? 'rank-top' : ''}`}>Rank #{rank}</span>
+                  )}
+                  {attendanceInfo && attendanceInfo.total > 0 && (
+                    <span className="class-chip">
+                      Attendance: {attendanceInfo.percentage}% ({attendanceInfo.present}/{attendanceInfo.total})
+                    </span>
                   )}
                 </div>
               </div>

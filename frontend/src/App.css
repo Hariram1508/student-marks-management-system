@@ -920,6 +920,42 @@ body.modal-open-lock {
   padding: 1.35rem;
 }
 
+/* ===== Attendance Toggle Pills ===== */
+.att-pill {
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.3rem 0.78rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.att-pill:hover {
+  border-color: var(--blue);
+  color: var(--ink);
+}
+
+.att-pill.is-active.att-present {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.att-pill.is-active.att-absent {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.att-pill.is-active.att-leave {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
 .marksheet-official-header {
   display: flex;
   justify-content: space-between;
