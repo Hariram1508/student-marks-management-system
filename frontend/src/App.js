@@ -4,7 +4,9 @@ import Dashboard from './pages/Dashboard';
 import Students from './pages/Students';
 import Marks from './pages/Marks';
 import Reports from './pages/Reports';
+import Settings from './pages/Settings';
 import { ToastProvider } from './components/ToastContext';
+import { getSchoolConfig } from './utils/schoolConfig';
 import {
   BookIcon,
   CloseIcon,
@@ -13,6 +15,7 @@ import {
   MenuIcon,
   MoonIcon,
   ReportIcon,
+  SettingsIcon,
   SunIcon,
   UsersIcon,
 } from './components/Icons';
@@ -23,16 +26,24 @@ const PAGE_TITLES = {
   '/students': 'Students',
   '/marks': 'Marks',
   '/reports': 'Reports',
+  '/settings': 'School Settings',
 };
 
 function AppLayout({ theme, toggleTheme }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [schoolConfig, setSchoolConfig] = useState(() => getSchoolConfig());
   const location = useLocation();
   const currentTitle = PAGE_TITLES[location.pathname] || 'Student Marks';
 
   useEffect(() => {
     setSidebarOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    const handleUpdate = () => setSchoolConfig(getSchoolConfig());
+    window.addEventListener('smms-school-config-updated', handleUpdate);
+    return () => window.removeEventListener('smms-school-config-updated', handleUpdate);
+  }, []);
 
   return (
     <div className="app-layout">
@@ -49,9 +60,11 @@ function AppLayout({ theme, toggleTheme }) {
           <span className="brand-badge">
             <GradCapIcon width={20} height={20} />
           </span>
-          <div>
-            <div className="brand-name">Student Marks</div>
-            <div className="brand-sub">Academic Manager</div>
+          <div className="min-w-0">
+            <div className="brand-name text-truncate" title={schoolConfig.schoolName}>
+              {schoolConfig.schoolName}
+            </div>
+            <div className="brand-sub">AY {schoolConfig.academicYear}</div>
           </div>
           <button
             type="button"
@@ -70,18 +83,24 @@ function AppLayout({ theme, toggleTheme }) {
             <span>Dashboard</span>
           </NavLink>
 
-          <div className="nav-section-label">Management</div>
+          <div className="nav-section-label">School Management</div>
           <NavLink className="sidebar-link" to="/students">
             <UsersIcon />
             <span>Students</span>
           </NavLink>
           <NavLink className="sidebar-link" to="/marks">
             <BookIcon />
-            <span>Marks</span>
+            <span>Marks & Exams</span>
           </NavLink>
           <NavLink className="sidebar-link" to="/reports">
             <ReportIcon />
-            <span>Reports</span>
+            <span>Reports & Cards</span>
+          </NavLink>
+
+          <div className="nav-section-label">Administration</div>
+          <NavLink className="sidebar-link" to="/settings">
+            <SettingsIcon />
+            <span>School Settings</span>
           </NavLink>
         </nav>
 
@@ -109,10 +128,15 @@ function AppLayout({ theme, toggleTheme }) {
             >
               <MenuIcon width={20} height={20} />
             </button>
-            <div className="topbar-title">{currentTitle}</div>
+            <div>
+              <div className="topbar-title">{currentTitle}</div>
+            </div>
           </div>
 
           <div className="d-flex align-items-center gap-2">
+            <span className="class-chip d-none d-sm-inline-block">
+              AY {schoolConfig.academicYear}
+            </span>
             <button
               type="button"
               className="icon-btn topbar-theme-btn"
@@ -132,6 +156,7 @@ function AppLayout({ theme, toggleTheme }) {
               <Route path="/students" element={<Students />} />
               <Route path="/marks" element={<Marks />} />
               <Route path="/reports" element={<Reports />} />
+              <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<div className="card app-card empty-state">Page not found.</div>} />
             </Routes>
           </div>

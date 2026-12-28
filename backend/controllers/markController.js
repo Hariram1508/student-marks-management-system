@@ -4,6 +4,8 @@ const { QueryTypes } = require('sequelize');
 function parseMarkInput(body) {
   const studentId = Number(body?.student_id);
   const subject = typeof body?.subject === 'string' ? body.subject.trim() : '';
+  const rawTerm = body?.exam_term ?? body?.examTerm ?? 'Annual';
+  const examTerm = typeof rawTerm === 'string' ? rawTerm.trim() : 'Annual';
   const rawScore = body?.marks;
   const hasScore = rawScore !== '' && rawScore !== null && rawScore !== undefined;
   const score = hasScore ? Number(rawScore) : NaN;
@@ -17,23 +19,39 @@ function parseMarkInput(body) {
   if (subject.length > 50) {
     return { error: 'Subject must be 50 characters or fewer' };
   }
+  if (!examTerm) {
+    return { error: 'Exam term is required' };
+  }
+  if (examTerm.length > 30) {
+    return { error: 'Exam term must be 30 characters or fewer' };
+  }
   if (!Number.isInteger(score) || score < 0 || score > 100) {
     return { error: 'Mark must be a whole number from 0 to 100' };
   }
 
-  return { studentId, subject, score };
+  return { studentId, subject, examTerm, score };
 }
 
 exports.getMarks = async (req, res) => {
+  const termFilter = typeof req.query.term === 'string' ? req.query.term.trim() : '';
   try {
-    const marks = await db.query(
-      `SELECT marks.id, marks.student_id, students.name AS student_name,
-        students.class AS class_name, marks.subject, marks.marks
-       FROM marks
-       INNER JOIN students ON students.id = marks.student_id
-       ORDER BY students.name, marks.subject, marks.id`,
-      { type: QueryTypes.SELECT }
-    );
+    const query = termFilter
+      ? `SELECT marks.id, marks.student_id, students.roll_no, students.name AS student_name,
+           students.class AS class_name, marks.subject, marks.exam_term, marks.marks
+         FROM marks
+         INNER JOIN students ON students.id = marks.student_id
+         WHERE LOWER(marks.exam_term) = LOWER(?)
+         ORDER BY students.name, marks.subject, marks.id`
+      : `SELECT marks.id, marks.student_id, students.roll_no, students.name AS student_name,
+           students.class AS class_name, marks.subject, marks.exam_term, marks.marks
+         FROM marks
+         INNER JOIN students ON students.id = marks.student_id
+         ORDER BY students.name, marks.exam_term, marks.subject, marks.id`;
+
+    const marks = await db.query(query, {
+      replacements: termFilter ? [termFilter] : [],
+      type: QueryTypes.SELECT,
+    });
     res.json(marks);
   } catch (err) {
     console.error('Failed to fetch marks:', err);
@@ -57,26 +75,30 @@ exports.addMark = async (req, res) => {
     }
 
     const [duplicate] = await db.query(
-      'SELECT id FROM marks WHERE student_id = ? AND LOWER(subject) = LOWER(?) LIMIT 1',
+      'SELECT id FROM marks WHERE student_id = ? AND LOWER(subject) = LOWER(?) AND LOWER(exam_term) = LOWER(?) LIMIT 1',
       {
-        replacements: [parsed.studentId, parsed.subject],
+        replacements: [parsed.studentId, parsed.subject, parsed.examTerm],
         type: QueryTypes.SELECT,
       }
     );
     if (duplicate) {
       return res.status(409).json({
-        error: `This student already has a mark for ${parsed.subject}. Edit the existing record instead.`,
+        error: `This student already has a ${parsed.examTerm} mark for ${parsed.subject}. Edit the existing record instead.`,
       });
     }
 
-    const result = await db.query('INSERT INTO marks (student_id, subject, marks) VALUES (?, ?, ?)', {
-      replacements: [parsed.studentId, parsed.subject, parsed.score],
-      type: QueryTypes.INSERT,
-    });
+    const result = await db.query(
+      'INSERT INTO marks (student_id, subject, exam_term, marks) VALUES (?, ?, ?, ?)',
+      {
+        replacements: [parsed.studentId, parsed.subject, parsed.examTerm, parsed.score],
+        type: QueryTypes.INSERT,
+      }
+    );
     res.status(201).json({
       id: result[0],
       student_id: parsed.studentId,
       subject: parsed.subject,
+      exam_term: parsed.examTerm,
       marks: parsed.score,
     });
   } catch (err) {
@@ -114,26 +136,30 @@ exports.updateMark = async (req, res) => {
     }
 
     const [duplicate] = await db.query(
-      'SELECT id FROM marks WHERE student_id = ? AND LOWER(subject) = LOWER(?) AND id <> ? LIMIT 1',
+      'SELECT id FROM marks WHERE student_id = ? AND LOWER(subject) = LOWER(?) AND LOWER(exam_term) = LOWER(?) AND id <> ? LIMIT 1',
       {
-        replacements: [parsed.studentId, parsed.subject, id],
+        replacements: [parsed.studentId, parsed.subject, parsed.examTerm, id],
         type: QueryTypes.SELECT,
       }
     );
     if (duplicate) {
       return res.status(409).json({
-        error: `This student already has a mark for ${parsed.subject}.`,
+        error: `This student already has a ${parsed.examTerm} mark for ${parsed.subject}.`,
       });
     }
 
-    await db.query('UPDATE marks SET student_id = ?, subject = ?, marks = ? WHERE id = ?', {
-      replacements: [parsed.studentId, parsed.subject, parsed.score, id],
-      type: QueryTypes.UPDATE,
-    });
+    await db.query(
+      'UPDATE marks SET student_id = ?, subject = ?, exam_term = ?, marks = ? WHERE id = ?',
+      {
+        replacements: [parsed.studentId, parsed.subject, parsed.examTerm, parsed.score, id],
+        type: QueryTypes.UPDATE,
+      }
+    );
     res.json({
       id,
       student_id: parsed.studentId,
       subject: parsed.subject,
+      exam_term: parsed.examTerm,
       marks: parsed.score,
     });
   } catch (err) {

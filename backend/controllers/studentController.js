@@ -5,6 +5,8 @@ function parseStudentInput(body) {
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
   const rawClass = body?.className ?? body?.class;
   const className = typeof rawClass === 'string' ? rawClass.trim() : '';
+  const rawRollNo = body?.roll_no ?? body?.rollNo ?? '';
+  const rollNo = typeof rawRollNo === 'string' ? rawRollNo.trim() : '';
 
   if (!name || !className) {
     return { error: 'Name and class are required' };
@@ -15,14 +17,17 @@ function parseStudentInput(body) {
   if (className.length > 10) {
     return { error: 'Class must be 10 characters or fewer' };
   }
+  if (rollNo.length > 20) {
+    return { error: 'Roll number must be 20 characters or fewer' };
+  }
 
-  return { name, className };
+  return { name, className, rollNo: rollNo || null };
 }
 
 exports.getStudents = async (req, res) => {
   try {
     const students = await db.query(
-      'SELECT id, name, class FROM students ORDER BY name, id',
+      'SELECT id, roll_no, name, class FROM students ORDER BY class, name, id',
       { type: QueryTypes.SELECT }
     );
     res.json(students);
@@ -40,7 +45,7 @@ exports.getStudentById = async (req, res) => {
 
   try {
     const [student] = await db.query(
-      'SELECT id, name, class FROM students WHERE id = ?',
+      'SELECT id, roll_no, name, class FROM students WHERE id = ?',
       { replacements: [id], type: QueryTypes.SELECT }
     );
     if (!student) {
@@ -60,11 +65,19 @@ exports.addStudent = async (req, res) => {
   }
 
   try {
-    const result = await db.query('INSERT INTO students (name, class) VALUES (?, ?)', {
-      replacements: [parsed.name, parsed.className],
-      type: QueryTypes.INSERT,
+    const result = await db.query(
+      'INSERT INTO students (roll_no, name, class) VALUES (?, ?, ?)',
+      {
+        replacements: [parsed.rollNo, parsed.name, parsed.className],
+        type: QueryTypes.INSERT,
+      }
+    );
+    res.status(201).json({
+      id: result[0],
+      roll_no: parsed.rollNo,
+      name: parsed.name,
+      class: parsed.className,
     });
-    res.status(201).json({ id: result[0], name: parsed.name, class: parsed.className });
   } catch (err) {
     console.error('Failed to add student:', err);
     res.status(500).json({ error: 'Failed to add student' });
@@ -91,11 +104,16 @@ exports.updateStudent = async (req, res) => {
       return res.status(404).json({ error: 'Student not found' });
     }
 
-    await db.query('UPDATE students SET name = ?, class = ? WHERE id = ?', {
-      replacements: [parsed.name, parsed.className, id],
+    await db.query('UPDATE students SET roll_no = ?, name = ?, class = ? WHERE id = ?', {
+      replacements: [parsed.rollNo, parsed.name, parsed.className, id],
       type: QueryTypes.UPDATE,
     });
-    res.json({ id, name: parsed.name, class: parsed.className });
+    res.json({
+      id,
+      roll_no: parsed.rollNo,
+      name: parsed.name,
+      class: parsed.className,
+    });
   } catch (err) {
     console.error('Failed to update student:', err);
     res.status(500).json({ error: 'Failed to update student' });

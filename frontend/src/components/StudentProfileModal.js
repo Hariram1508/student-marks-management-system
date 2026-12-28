@@ -1,9 +1,10 @@
 import React, { useEffect } from 'react';
 import Avatar from './Avatar';
-import { CloseIcon, PrinterIcon } from './Icons';
-import { getGradeInfo, getStudentSummary, PASS_MARK } from '../utils/grades';
+import { CloseIcon, GradCapIcon, PrinterIcon } from './Icons';
+import { getGradeInfo, getStudentSummary } from '../utils/grades';
+import { getSchoolConfig } from '../utils/schoolConfig';
 
-function StudentProfileModal({ student, marks, rank, onClose }) {
+function StudentProfileModal({ student, marks, rank, examTermLabel, onClose }) {
   useEffect(() => {
     const handleKey = (event) => {
       if (event.key === 'Escape') {
@@ -20,10 +21,14 @@ function StudentProfileModal({ student, marks, rank, onClose }) {
 
   if (!student) return null;
 
+  const school = getSchoolConfig();
   const studentMarks = marks
     .filter((mark) => Number(mark.student_id) === Number(student.id))
-    .sort((a, b) => a.subject.localeCompare(b.subject));
-  const summary = getStudentSummary(studentMarks);
+    .sort((a, b) => {
+      const termCmp = (a.exam_term || 'Annual').localeCompare(b.exam_term || 'Annual');
+      return termCmp !== 0 ? termCmp : a.subject.localeCompare(b.subject);
+    });
+  const summary = getStudentSummary(studentMarks, school.passMark);
   const today = new Date().toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -34,7 +39,9 @@ function StudentProfileModal({ student, marks, rank, onClose }) {
     <div className="modal-backdrop-custom" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
       <div className="modal-card-custom printable-sheet">
         <div className="modal-header-custom no-print">
-          <h2 id="profile-modal-title" className="mb-0">Student Marksheet</h2>
+          <h2 id="profile-modal-title" className="mb-0">
+            Student Marksheet {examTermLabel ? `· ${examTermLabel}` : ''}
+          </h2>
           <div className="d-flex align-items-center gap-2">
             <button
               type="button"
@@ -57,13 +64,22 @@ function StudentProfileModal({ student, marks, rank, onClose }) {
 
         <div className="marksheet-body">
           <div className="marksheet-official-header">
-            <div>
-              <div className="marksheet-kicker">OFFICIAL ACADEMIC STATEMENT</div>
-              <h3 className="mb-0">Student Marks Management System</h3>
+            <div className="d-flex align-items-center gap-3">
+              <span className="brand-badge">
+                <GradCapIcon width={20} height={20} />
+              </span>
+              <div>
+                <div className="marksheet-kicker">
+                  OFFICIAL ACADEMIC STATEMENT{examTermLabel ? ` — ${examTermLabel.toUpperCase()}` : ''}
+                </div>
+                <h3 className="mb-0">{school.schoolName}</h3>
+                {school.tagline && <div className="small text-muted-custom">{school.tagline}</div>}
+              </div>
             </div>
             <div className="text-end small text-muted-custom">
-              <div>Issued: {today}</div>
-              <div>Pass Mark: {PASS_MARK} / 100</div>
+              {school.address && <div>{school.address}</div>}
+              <div>Academic Year: <strong>{school.academicYear}</strong></div>
+              <div>Issued: {today} · Pass Mark: {school.passMark}</div>
             </div>
           </div>
 
@@ -74,6 +90,7 @@ function StudentProfileModal({ student, marks, rank, onClose }) {
                 <h4 className="mb-1">{student.name}</h4>
                 <div className="d-flex flex-wrap align-items-center gap-2">
                   <span className="class-chip">Class {student.class}</span>
+                  {student.roll_no && <span className="class-chip">Roll {student.roll_no}</span>}
                   <span className="class-chip">ID #{student.id}</span>
                   {rank != null && (
                     <span className={`rank-badge ${rank === 1 ? 'rank-top' : ''}`}>Rank #{rank}</span>
@@ -107,13 +124,14 @@ function StudentProfileModal({ student, marks, rank, onClose }) {
           </div>
 
           {studentMarks.length === 0 ? (
-            <div className="empty-state">No marks have been recorded for this student yet.</div>
+            <div className="empty-state">No marks recorded for this selection.</div>
           ) : (
             <div className="table-responsive">
               <table className="table align-middle mb-0 marksheet-table">
                 <thead>
                   <tr>
                     <th>Subject</th>
+                    <th>Exam Term</th>
                     <th>Score</th>
                     <th className="no-print">Progress</th>
                     <th>Grade</th>
@@ -122,12 +140,13 @@ function StudentProfileModal({ student, marks, rank, onClose }) {
                 </thead>
                 <tbody>
                   {studentMarks.map((mark) => {
-                    const info = getGradeInfo(mark.marks);
+                    const info = getGradeInfo(mark.marks, school.passMark);
                     return (
                       <tr key={mark.id}>
                         <td className="fw-semibold">{mark.subject}</td>
+                        <td><span className="class-chip">{mark.exam_term || 'Annual'}</span></td>
                         <td><strong>{mark.marks}</strong> / 100</td>
-                        <td className="no-print" style={{ minWidth: 140 }}>
+                        <td className="no-print" style={{ minWidth: 120 }}>
                           <div className="score-bar-track">
                             <div
                               className={`score-bar-fill ${info.badgeClass}`}
@@ -147,7 +166,7 @@ function StudentProfileModal({ student, marks, rank, onClose }) {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td><strong>Total ({summary.count} subjects)</strong></td>
+                    <td colSpan="2"><strong>Total ({summary.count} papers)</strong></td>
                     <td colSpan="4">
                       <strong>{summary.total} / {summary.maxTotal}</strong>
                       <span className="ms-3 text-muted-custom">Average: {summary.average.toFixed(1)}%</span>
@@ -165,7 +184,7 @@ function StudentProfileModal({ student, marks, rank, onClose }) {
             </div>
             <div>
               <div className="sig-line" />
-              <span>Head of Department / Principal</span>
+              <span>{school.principalName || 'Principal'}</span>
             </div>
           </div>
         </div>

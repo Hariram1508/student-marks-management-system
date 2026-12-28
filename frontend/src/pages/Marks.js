@@ -1,20 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api, { getErrorMessage } from '../services/api';
+import Avatar from '../components/Avatar';
+import { useToast } from '../components/ToastContext';
 import { getGradeInfo } from '../utils/grades';
+import { EXAM_TERMS, getSchoolConfig } from '../utils/schoolConfig';
 
 function Marks() {
   const [students, setStudents] = useState([]);
   const [marks, setMarks] = useState([]);
   const [studentId, setStudentId] = useState('');
   const [subject, setSubject] = useState('');
+  const [examTerm, setExamTerm] = useState('Annual');
   const [score, setScore] = useState('');
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('');
+  const [termFilter, setTermFilter] = useState('');
   const [editingId, setEditingId] = useState(null);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const { showToast } = useToast();
+  const school = getSchoolConfig();
 
   const fetchData = async () => {
     const [studentsResponse, marksResponse] = await Promise.all([
@@ -27,29 +32,37 @@ function Marks() {
 
   useEffect(() => {
     fetchData()
-      .catch((requestError) => setError(getErrorMessage(requestError)))
+      .catch((requestError) => showToast(getErrorMessage(requestError), 'error'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [showToast]);
 
   const subjects = useMemo(
     () => Array.from(new Set(marks.map((mark) => mark.subject))).sort(),
     [marks]
   );
 
+  const availableTerms = useMemo(() => {
+    const set = new Set([...EXAM_TERMS, ...marks.map((m) => m.exam_term || 'Annual')]);
+    return Array.from(set);
+  }, [marks]);
+
   const filteredMarks = useMemo(() => {
     const query = search.trim().toLowerCase();
     return marks.filter((mark) => {
+      const markTerm = mark.exam_term || 'Annual';
       const matchesSubject = !subjectFilter || mark.subject === subjectFilter;
+      const matchesTerm = !termFilter || markTerm === termFilter;
       const matchesQuery =
         !query ||
         mark.student_name.toLowerCase().includes(query) ||
+        (mark.roll_no || '').toLowerCase().includes(query) ||
         mark.class_name.toLowerCase().includes(query) ||
         mark.subject.toLowerCase().includes(query);
-      return matchesSubject && matchesQuery;
+      return matchesSubject && matchesTerm && matchesQuery;
     });
-  }, [marks, search, subjectFilter]);
+  }, [marks, search, subjectFilter, termFilter]);
 
-  const previewGrade = score === '' ? null : getGradeInfo(Number(score));
+  const previewGrade = score === '' ? null : getGradeInfo(Number(score), school.passMark);
 
   const resetForm = () => {
     setStudentId('');
@@ -60,22 +73,25 @@ function Marks() {
 
   const saveMark = async (event) => {
     event.preventDefault();
-    setError('');
-    setSuccess('');
     setSaving(true);
     try {
-      const mark = { student_id: Number(studentId), subject: subject.trim(), marks: Number(score) };
+      const mark = {
+        student_id: Number(studentId),
+        subject: subject.trim(),
+        exam_term: examTerm,
+        marks: Number(score),
+      };
       if (editingId === null) {
         await api.post('/marks', mark);
-        setSuccess(`Saved ${mark.subject} score (${mark.marks}/100).`);
+        showToast(`Saved ${mark.subject} (${mark.exam_term}): ${mark.marks}/100.`);
       } else {
         await api.put(`/marks/${editingId}`, mark);
-        setSuccess(`Updated ${mark.subject} score (${mark.marks}/100).`);
+        showToast(`Updated ${mark.subject} (${mark.exam_term}): ${mark.marks}/100.`);
       }
       await fetchData();
       resetForm();
     } catch (requestError) {
-      setError(getErrorMessage(requestError));
+      showToast(getErrorMessage(requestError), 'error');
     } finally {
       setSaving(false);
     }
@@ -84,27 +100,24 @@ function Marks() {
   const editMark = (mark) => {
     setStudentId(String(mark.student_id));
     setSubject(mark.subject);
+    setExamTerm(mark.exam_term || 'Annual');
     setScore(String(mark.marks));
     setEditingId(mark.id);
-    setError('');
-    setSuccess('');
   };
 
   const deleteMark = async (mark) => {
-    if (!window.confirm(`Delete the ${mark.subject} mark for ${mark.student_name}?`)) {
+    if (!window.confirm(`Delete the ${mark.exam_term || 'Annual'} ${mark.subject} mark for ${mark.student_name}?`)) {
       return;
     }
-    setError('');
-    setSuccess('');
     try {
       await api.delete(`/marks/${mark.id}`);
       await fetchData();
       if (editingId === mark.id) {
         resetForm();
       }
-      setSuccess(`Deleted ${mark.subject} mark for ${mark.student_name}.`);
+      showToast(`Deleted ${mark.subject} mark for ${mark.student_name}.`);
     } catch (requestError) {
-      setError(getErrorMessage(requestError));
+      showToast(getErrorMessage(requestError), 'error');
     }
   };
 
@@ -112,15 +125,37 @@ function Marks() {
     <section>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">Academic records</p>
-          <h1>Marks</h1>
-          <p className="text-muted">Record scores from 0 to 100 with automatic grades (Pass mark: 40).</p>
+          <p className="eyebrow">Exam management</p>
+          <h1>Marks & Exams</h1>
+          <p className="text-muted-custom">
+            Record subject scores by exam term (Pass mark: {school.passMark} / 100).
+          </p>
         </div>
         <span className="count-badge">{filteredMarks.length} of {marks.length} records</span>
       </div>
 
-      {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      {success && <div className="alert alert-success" role="status">{success}</div>}
+      <div className="pill-tabs mb-3" role="tablist" aria-label="Filter marks by exam term">
+        <button
+          type="button"
+          className={`pill-tab ${termFilter === '' ? 'is-active' : ''}`}
+          onClick={() => setTermFilter('')}
+        >
+          All Exams ({marks.length})
+        </button>
+        {availableTerms.map((term) => {
+          const count = marks.filter((m) => (m.exam_term || 'Annual') === term).length;
+          return (
+            <button
+              type="button"
+              key={term}
+              className={`pill-tab ${termFilter === term ? 'is-active' : ''}`}
+              onClick={() => setTermFilter(term)}
+            >
+              {term} ({count})
+            </button>
+          );
+        })}
+      </div>
 
       <div className="row g-4">
         <div className="col-lg-4">
@@ -128,9 +163,22 @@ function Marks() {
             <div className="card-body">
               <h2 className="section-title">{editingId === null ? 'Add a mark' : 'Edit mark'}</h2>
               {students.length === 0 && !loading ? (
-                <p className="text-muted mb-0">Add a student before recording marks.</p>
+                <p className="text-muted-custom mb-0">Add a student before recording marks.</p>
               ) : (
                 <form onSubmit={saveMark}>
+                  <div className="mb-3">
+                    <label className="form-label" htmlFor="mark-term">Exam Term</label>
+                    <select
+                      id="mark-term"
+                      className="form-select"
+                      value={examTerm}
+                      onChange={(event) => setExamTerm(event.target.value)}
+                    >
+                      {availableTerms.map((term) => (
+                        <option key={term} value={term}>{term}</option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="mb-3">
                     <label className="form-label" htmlFor="mark-student">Student</label>
                     <select
@@ -143,7 +191,7 @@ function Marks() {
                       <option value="">Select a student</option>
                       {students.map((student) => (
                         <option key={student.id} value={student.id}>
-                          {student.name} - {student.class}
+                          {student.name} ({student.roll_no || student.class})
                         </option>
                       ))}
                     </select>
@@ -210,7 +258,7 @@ function Marks() {
               <input
                 type="search"
                 className="form-control"
-                placeholder="Search by student, class, or subject..."
+                placeholder="Search by roll no, student, class, or subject..."
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -231,6 +279,7 @@ function Marks() {
                 <thead>
                   <tr>
                     <th>Student</th>
+                    <th>Exam</th>
                     <th>Subject</th>
                     <th>Score</th>
                     <th>Grade</th>
@@ -239,32 +288,34 @@ function Marks() {
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan="5" className="empty-state">Loading marks...</td></tr>
+                    <tr><td colSpan="6" className="empty-state">Loading marks...</td></tr>
                   ) : filteredMarks.length === 0 ? (
                     <tr>
-                      <td colSpan="5" className="empty-state">
+                      <td colSpan="6" className="empty-state">
                         {marks.length === 0
                           ? 'No marks recorded yet.'
-                          : 'No marks match your search or subject filter.'}
+                          : 'No marks match your filters.'}
                       </td>
                     </tr>
                   ) : filteredMarks.map((mark) => {
-                    const gradeInfo = getGradeInfo(mark.marks);
+                    const gradeInfo = getGradeInfo(mark.marks, school.passMark);
                     return (
                       <tr key={mark.id}>
                         <td>
-                          <strong>{mark.student_name}</strong>
-                          <div className="small text-muted">{mark.class_name}</div>
+                          <div className="d-flex align-items-center gap-2">
+                            <Avatar name={mark.student_name} size="sm" />
+                            <div>
+                              <strong>{mark.student_name}</strong>
+                              <div className="small text-muted-custom">
+                                {mark.roll_no ? `${mark.roll_no} · ` : ''}{mark.class_name}
+                              </div>
+                            </div>
+                          </div>
                         </td>
-                        <td>{mark.subject}</td>
-                        <td>
-                          <span className="score-pill">{mark.marks} / 100</span>
-                        </td>
-                        <td>
-                          <span className={`grade-pill ${gradeInfo.badgeClass}`}>
-                            {gradeInfo.grade}
-                          </span>
-                        </td>
+                        <td><span className="class-chip">{mark.exam_term || 'Annual'}</span></td>
+                        <td className="fw-medium">{mark.subject}</td>
+                        <td><span className="score-pill">{mark.marks} / 100</span></td>
+                        <td><span className={`grade-pill ${gradeInfo.badgeClass}`}>{gradeInfo.grade}</span></td>
                         <td className="text-end text-nowrap">
                           <button className="btn btn-sm btn-outline-primary me-2" onClick={() => editMark(mark)}>
                             Edit

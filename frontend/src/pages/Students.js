@@ -1,33 +1,56 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api, { getErrorMessage } from '../services/api';
+import Avatar from '../components/Avatar';
+import StudentProfileModal from '../components/StudentProfileModal';
+import { useToast } from '../components/ToastContext';
+import { getStudentSummary } from '../utils/grades';
 
 function Students() {
   const [students, setStudents] = useState([]);
+  const [marks, setMarks] = useState([]);
+  const [rollNo, setRollNo] = useState('');
   const [name, setName] = useState('');
   const [className, setClassName] = useState('');
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('');
   const [editingId, setEditingId] = useState(null);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [selectedStudent, setSelectedStudent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const { showToast } = useToast();
 
-  const fetchStudents = async () => {
-    const response = await api.get('/students');
-    setStudents(response.data);
+  const fetchData = async () => {
+    const [studentsResponse, marksResponse] = await Promise.all([
+      api.get('/students'),
+      api.get('/marks'),
+    ]);
+    setStudents(studentsResponse.data);
+    setMarks(marksResponse.data);
   };
 
   useEffect(() => {
-    fetchStudents()
-      .catch((requestError) => setError(getErrorMessage(requestError)))
+    fetchData()
+      .catch((requestError) => showToast(getErrorMessage(requestError), 'error'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [showToast]);
 
   const classes = useMemo(
     () => Array.from(new Set(students.map((student) => student.class))).sort(),
     [students]
   );
+
+  const rankById = useMemo(() => {
+    const rows = students
+      .map((student) => {
+        const studentMarks = marks.filter((mark) => Number(mark.student_id) === Number(student.id));
+        return { id: student.id, average: getStudentSummary(studentMarks).average };
+      })
+      .filter((row) => row.average !== null)
+      .sort((a, b) => b.average - a.average);
+    const map = new Map();
+    rows.forEach((row, index) => map.set(row.id, index + 1));
+    return map;
+  }, [students, marks]);
 
   const filteredStudents = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -36,6 +59,7 @@ function Students() {
       const matchesQuery =
         !query ||
         student.name.toLowerCase().includes(query) ||
+        (student.roll_no || '').toLowerCase().includes(query) ||
         String(student.id).includes(query) ||
         student.class.toLowerCase().includes(query);
       return matchesClass && matchesQuery;
@@ -43,6 +67,7 @@ function Students() {
   }, [students, search, classFilter]);
 
   const resetForm = () => {
+    setRollNo('');
     setName('');
     setClassName('');
     setEditingId(null);
@@ -50,50 +75,49 @@ function Students() {
 
   const saveStudent = async (event) => {
     event.preventDefault();
-    setError('');
-    setSuccess('');
     setSaving(true);
     try {
-      const student = { name: name.trim(), className: className.trim() };
+      const student = {
+        roll_no: rollNo.trim(),
+        name: name.trim(),
+        className: className.trim(),
+      };
       if (editingId === null) {
         await api.post('/students', student);
-        setSuccess(`Added ${student.name} to ${student.className}.`);
+        showToast(`Added ${student.name} to class ${student.className}.`);
       } else {
         await api.put(`/students/${editingId}`, student);
-        setSuccess(`Updated ${student.name}.`);
+        showToast(`Updated ${student.name}.`);
       }
-      await fetchStudents();
+      await fetchData();
       resetForm();
     } catch (requestError) {
-      setError(getErrorMessage(requestError));
+      showToast(getErrorMessage(requestError), 'error');
     } finally {
       setSaving(false);
     }
   };
 
   const editStudent = (student) => {
+    setRollNo(student.roll_no || '');
     setName(student.name);
     setClassName(student.class);
     setEditingId(student.id);
-    setError('');
-    setSuccess('');
   };
 
   const deleteStudent = async (student) => {
     if (!window.confirm(`Delete ${student.name}? Their marks will also be deleted.`)) {
       return;
     }
-    setError('');
-    setSuccess('');
     try {
       await api.delete(`/students/${student.id}`);
-      await fetchStudents();
+      await fetchData();
       if (editingId === student.id) {
         resetForm();
       }
-      setSuccess(`Deleted ${student.name}.`);
+      showToast(`Deleted ${student.name}.`);
     } catch (requestError) {
-      setError(getErrorMessage(requestError));
+      showToast(getErrorMessage(requestError), 'error');
     }
   };
 
@@ -101,22 +125,55 @@ function Students() {
     <section>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">Manage records</p>
+          <p className="eyebrow">School directory</p>
           <h1>Students</h1>
-          <p className="text-muted">Add, search, filter, and maintain your student list.</p>
+          <p className="text-muted-custom">Click any student to open their profile & printable marksheet.</p>
         </div>
         <span className="count-badge">{filteredStudents.length} of {students.length} students</span>
       </div>
 
-      {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      {success && <div className="alert alert-success" role="status">{success}</div>}
+      {classes.length > 0 && (
+        <div className="pill-tabs mb-3" role="tablist" aria-label="Filter students by class">
+          <button
+            type="button"
+            className={`pill-tab ${classFilter === '' ? 'is-active' : ''}`}
+            onClick={() => setClassFilter('')}
+          >
+            All Classes ({students.length})
+          </button>
+          {classes.map((cls) => {
+            const count = students.filter((s) => s.class === cls).length;
+            return (
+              <button
+                type="button"
+                key={cls}
+                className={`pill-tab ${classFilter === cls ? 'is-active' : ''}`}
+                onClick={() => setClassFilter(cls)}
+              >
+                {cls} ({count})
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="row g-4">
         <div className="col-lg-4">
           <div className="card app-card">
             <div className="card-body">
-              <h2 className="section-title">{editingId === null ? 'Add a student' : 'Edit student'}</h2>
+              <h2 className="section-title">{editingId === null ? 'Enroll student' : 'Edit student'}</h2>
               <form onSubmit={saveStudent}>
+                <div className="mb-3">
+                  <label className="form-label" htmlFor="student-roll">Roll Number (optional)</label>
+                  <input
+                    id="student-roll"
+                    className="form-control"
+                    maxLength="20"
+                    placeholder="e.g. 10A-04"
+                    value={rollNo}
+                    onChange={(event) => setRollNo(event.target.value)}
+                  />
+                </div>
                 <div className="mb-3">
                   <label className="form-label" htmlFor="student-name">Full name</label>
                   <input
@@ -130,7 +187,7 @@ function Students() {
                   />
                 </div>
                 <div className="mb-4">
-                  <label className="form-label" htmlFor="student-class">Class</label>
+                  <label className="form-label" htmlFor="student-class">Class & Section</label>
                   <input
                     id="student-class"
                     className="form-control"
@@ -162,21 +219,10 @@ function Students() {
               <input
                 type="search"
                 className="form-control"
-                placeholder="Search by name, ID, or class..."
+                placeholder="Search by roll no, name, ID, or class..."
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
-              <select
-                className="form-select filter-select"
-                aria-label="Filter by class"
-                value={classFilter}
-                onChange={(event) => setClassFilter(event.target.value)}
-              >
-                <option value="">All classes</option>
-                {classes.map((cls) => (
-                  <option key={cls} value={cls}>{cls}</option>
-                ))}
-              </select>
             </div>
             <div className="table-responsive">
               <table className="table align-middle mb-0">
@@ -184,45 +230,87 @@ function Students() {
                   <tr>
                     <th>Student</th>
                     <th>Class</th>
+                    <th>Average</th>
                     <th className="text-end">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan="3" className="empty-state">Loading students…</td></tr>
+                    <tr><td colSpan="4" className="empty-state">Loading students…</td></tr>
                   ) : filteredStudents.length === 0 ? (
                     <tr>
-                      <td colSpan="3" className="empty-state">
+                      <td colSpan="4" className="empty-state">
                         {students.length === 0
                           ? 'No students yet. Add the first student.'
                           : 'No students match your search or class filter.'}
                       </td>
                     </tr>
-                  ) : filteredStudents.map((student) => (
-                    <tr key={student.id}>
-                      <td>
-                        <strong>{student.name}</strong>
-                        <div className="small text-muted">ID {student.id}</div>
-                      </td>
-                      <td>
-                        <span className="class-chip">{student.class}</span>
-                      </td>
-                      <td className="text-end text-nowrap">
-                        <button className="btn btn-sm btn-outline-primary me-2" onClick={() => editStudent(student)}>
-                          Edit
-                        </button>
-                        <button className="btn btn-sm btn-outline-danger" onClick={() => deleteStudent(student)}>
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  ) : filteredStudents.map((student) => {
+                    const studentMarks = marks.filter((m) => Number(m.student_id) === Number(student.id));
+                    const summary = getStudentSummary(studentMarks);
+                    return (
+                      <tr key={student.id}>
+                        <td>
+                          <button
+                            type="button"
+                            className="student-link-btn"
+                            onClick={() => setSelectedStudent(student)}
+                          >
+                            <Avatar name={student.name} size="sm" />
+                            <div className="text-start">
+                              <strong>{student.name}</strong>
+                              <div className="small text-muted-custom">
+                                {student.roll_no ? `Roll ${student.roll_no}` : `ID #${student.id}`}
+                              </div>
+                            </div>
+                          </button>
+                        </td>
+                        <td><span className="class-chip">{student.class}</span></td>
+                        <td>
+                          {summary.average === null ? (
+                            <span className="small text-muted-custom">No marks</span>
+                          ) : (
+                            <div className="d-flex align-items-center gap-2">
+                              <strong>{summary.average.toFixed(1)}%</strong>
+                              <span className={`grade-pill ${summary.gradeInfo.badgeClass}`}>
+                                {summary.gradeInfo.grade}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="text-end text-nowrap">
+                          <button
+                            className="btn btn-sm btn-outline-primary me-2"
+                            onClick={() => editStudent(student)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            className="btn btn-sm btn-outline-danger"
+                            onClick={() => deleteStudent(student)}
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
       </div>
+
+      {selectedStudent && (
+        <StudentProfileModal
+          student={selectedStudent}
+          marks={marks}
+          rank={rankById.get(selectedStudent.id) ?? null}
+          examTermLabel="All Exams"
+          onClose={() => setSelectedStudent(null)}
+        />
+      )}
     </section>
   );
 }
