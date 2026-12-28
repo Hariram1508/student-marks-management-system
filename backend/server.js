@@ -49,7 +49,8 @@ async function start() {
     console.log('Database connected.');
   } catch (error) {
     console.error('Unable to connect to MySQL. Check the backend .env settings and ensure MySQL is running.');
-    console.error(error.message);
+    const details = error.parent?.code || error.original?.code || error.code || error.message || String(error);
+    console.error('Details:', details);
     process.exitCode = 1;
     return;
   }
