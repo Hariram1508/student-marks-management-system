@@ -193,3 +193,101 @@ exports.deleteMark = async (req, res) => {
     res.status(500).json({ error: 'Failed to delete mark' });
   }
 };
+
+exports.bulkUpsertMarks = async (req, res) => {
+  const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+  const rawTerm = req.body?.exam_term ?? req.body?.examTerm ?? 'Annual';
+  const examTerm = typeof rawTerm === 'string' ? rawTerm.trim() : 'Annual';
+  const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+
+  if (!subject || subject.length > 50) {
+    return res.status(400).json({ error: 'A valid subject (1–50 characters) is required' });
+  }
+  if (!examTerm || examTerm.length > 30) {
+    return res.status(400).json({ error: 'A valid exam term (1–30 characters) is required' });
+  }
+  if (entries.length === 0) {
+    return res.status(400).json({ error: 'Provide at least one student mark to save' });
+  }
+
+  const normalized = [];
+  for (const entry of entries) {
+    const studentId = Number(entry?.student_id);
+    const rawScore = entry?.marks;
+    if (rawScore === '' || rawScore === null || rawScore === undefined) {
+      continue;
+    }
+    const score = Number(rawScore);
+    if (!Number.isInteger(studentId) || studentId < 1 || !Number.isInteger(score) || score < 0 || score > 100) {
+      return res.status(400).json({ error: 'Every entered mark must be a whole number from 0 to 100' });
+    }
+    normalized.push({ studentId, score });
+  }
+
+  if (normalized.length === 0) {
+    return res.status(400).json({ error: 'Enter at least one mark before saving' });
+  }
+
+  try {
+    let created = 0;
+    let updated = 0;
+
+    await db.transaction(async (transaction) => {
+      for (const { studentId, score } of normalized) {
+        const [student] = await db.query('SELECT id FROM students WHERE id = ?', {
+          replacements: [studentId],
+          type: QueryTypes.SELECT,
+          transaction,
+        });
+        if (!student) {
+          throw Object.assign(new Error(`Student ID ${studentId} not found`), { status: 404 });
+        }
+
+        const [existing] = await db.query(
+          'SELECT id FROM marks WHERE student_id = ? AND LOWER(subject) = LOWER(?) AND LOWER(exam_term) = LOWER(?) LIMIT 1',
+          {
+            replacements: [studentId, subject, examTerm],
+            type: QueryTypes.SELECT,
+            transaction,
+          }
+        );
+
+        if (existing) {
+          await db.query(
+            'UPDATE marks SET subject = ?, exam_term = ?, marks = ? WHERE id = ?',
+            {
+              replacements: [subject, examTerm, score, existing.id],
+              type: QueryTypes.UPDATE,
+              transaction,
+            }
+          );
+          updated += 1;
+        } else {
+          await db.query(
+            'INSERT INTO marks (student_id, subject, exam_term, marks) VALUES (?, ?, ?, ?)',
+            {
+              replacements: [studentId, subject, examTerm, score],
+              type: QueryTypes.INSERT,
+              transaction,
+            }
+          );
+          created += 1;
+        }
+      }
+    });
+
+    res.json({
+      saved: created + updated,
+      created,
+      updated,
+      subject,
+      exam_term: examTerm,
+    });
+  } catch (err) {
+    if (err.status === 404) {
+      return res.status(404).json({ error: err.message });
+    }
+    console.error('Failed to bulk save marks:', err);
+    res.status(500).json({ error: 'Failed to save bulk marks' });
+  }
+};

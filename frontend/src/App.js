@@ -4,11 +4,13 @@ import Dashboard from './pages/Dashboard';
 import Students from './pages/Students';
 import Marks from './pages/Marks';
 import Reports from './pages/Reports';
+import Attendance from './pages/Attendance';
 import Settings from './pages/Settings';
 import { ToastProvider } from './components/ToastContext';
 import { getSchoolConfig } from './utils/schoolConfig';
 import {
   BookIcon,
+  CalendarIcon,
   CloseIcon,
   DashboardIcon,
   GradCapIcon,
@@ -25,6 +27,7 @@ const PAGE_TITLES = {
   '/': 'Dashboard',
   '/students': 'Students',
   '/marks': 'Marks',
+  '/attendance': 'Attendance',
   '/reports': 'Reports',
   '/settings': 'School Settings',
 };

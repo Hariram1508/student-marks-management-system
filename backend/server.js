@@ -6,6 +6,7 @@ const db = require('./config/db');
 const studentRoutes = require('./routes/studentRoutes');
 const markRoutes = require('./routes/markRoutes');
 const reportRoutes = require('./routes/reportRoutes');
+const attendanceRoutes = require('./routes/attendanceRoutes');
 
 const app = express();
 app.use(cors());
@@ -23,6 +24,7 @@ app.get('/api/health', async (req, res) => {
 app.use('/api/students', studentRoutes);
 app.use('/api/marks', markRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/attendance', attendanceRoutes);
 
 app.use('/api/*', (req, res) => {
   res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.originalUrl}` });

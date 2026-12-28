@@ -111,6 +111,20 @@ async function initializeDatabase() {
       'CREATE INDEX IF NOT EXISTS idx_marks_exam_term ON marks (exam_term);'
     );
 
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS attendance (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id INTEGER NOT NULL,
+        date VARCHAR(10) NOT NULL,
+        status VARCHAR(15) NOT NULL CHECK (status IN ('Present', 'Absent', 'Leave')),
+        FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+        UNIQUE (student_id, date)
+      );
+    `);
+    await db.query(
+      'CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance (date);'
+    );
+
     const [countRow] = await db.query('SELECT COUNT(*) AS count FROM students', {
       type: QueryTypes.SELECT,
     });

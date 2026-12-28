@@ -5,6 +5,36 @@ export const EXAM_TERMS = [
   'Annual',
 ];
 
+export const SCHOOL_CLASS_SUGGESTIONS = [
+  'LKG',
+  'UKG',
+  ...Array.from({ length: 12 }, (_, idx) => idx + 1).flatMap((grade) => [
+    `${grade}A`,
+    `${grade}B`,
+    `${grade}C`,
+  ]),
+];
+
+export function getSuggestedSubjects(className) {
+  const text = String(className || '').toUpperCase();
+  const match = text.match(/\d+/);
+  const grade = match ? Number(match[0]) : 0;
+
+  if (text.includes('LKG') || text.includes('UKG')) {
+    return ['Tamil', 'English', 'Mathematics', 'EVS', 'Rhymes'];
+  }
+  if (grade >= 1 && grade <= 5) {
+    return ['Tamil', 'English', 'Mathematics', 'EVS', 'Computer'];
+  }
+  if (grade >= 6 && grade <= 10) {
+    return ['Tamil', 'English', 'Mathematics', 'Science', 'Social Science'];
+  }
+  if (grade >= 11 && grade <= 12) {
+    return ['Tamil', 'English', 'Mathematics', 'Physics', 'Chemistry', 'Computer Science'];
+  }
+  return ['Tamil', 'English', 'Mathematics', 'Science', 'Social Science'];
+}
+
 export const DEFAULT_SCHOOL_CONFIG = {
   schoolName: 'Sunrise Matriculation School',
   tagline: 'Excellence in Education & Character',

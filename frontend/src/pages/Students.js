@@ -4,6 +4,7 @@ import Avatar from '../components/Avatar';
 import StudentProfileModal from '../components/StudentProfileModal';
 import { useToast } from '../components/ToastContext';
 import { getStudentSummary } from '../utils/grades';
+import { SCHOOL_CLASS_SUGGESTIONS } from '../utils/schoolConfig';
 
 function Students() {
   const [students, setStudents] = useState([]);
@@ -187,16 +188,22 @@ function Students() {
                   />
                 </div>
                 <div className="mb-4">
-                  <label className="form-label" htmlFor="student-class">Class & Section</label>
+                  <label className="form-label" htmlFor="student-class">Class & Section (LKG–12)</label>
                   <input
                     id="student-class"
                     className="form-control"
                     maxLength="10"
-                    placeholder="e.g. 10A"
+                    list="school-class-options"
+                    placeholder="e.g. 1A, 5B, 10A, 12C"
                     required
                     value={className}
                     onChange={(event) => setClassName(event.target.value)}
                   />
+                  <datalist id="school-class-options">
+                    {SCHOOL_CLASS_SUGGESTIONS.map((cls) => (
+                      <option key={cls} value={cls} />
+                    ))}
+                  </datalist>
                 </div>
                 <div className="d-flex gap-2">
                   <button className="btn btn-primary" type="submit" disabled={saving}>
