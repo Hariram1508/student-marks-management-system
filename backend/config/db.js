@@ -80,6 +80,8 @@ async function initializeDatabase() {
   await db.authenticate();
 
   if (dialect !== 'mysql') {
+    await db.query('PRAGMA journal_mode = WAL;');
+    await db.query('PRAGMA synchronous = NORMAL;');
     await db.query('PRAGMA foreign_keys = ON;');
     await db.query(`
       CREATE TABLE IF NOT EXISTS students (

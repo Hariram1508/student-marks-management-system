@@ -1,11 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, NavLink, useLocation } from 'react-router-dom';
-import Dashboard from './pages/Dashboard';
-import Students from './pages/Students';
-import Marks from './pages/Marks';
-import Reports from './pages/Reports';
-import Attendance from './pages/Attendance';
-import Settings from './pages/Settings';
 import { ToastProvider } from './components/ToastContext';
 import { getSchoolConfig } from './utils/schoolConfig';
 import {
@@ -23,6 +17,13 @@ import {
 } from './components/Icons';
 import './App.css';
 
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Students = lazy(() => import('./pages/Students'));
+const Marks = lazy(() => import('./pages/Marks'));
+const Attendance = lazy(() => import('./pages/Attendance'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Settings = lazy(() => import('./pages/Settings'));
+
 const PAGE_TITLES = {
   '/': 'Dashboard',
   '/students': 'Students',
@@ -31,6 +32,10 @@ const PAGE_TITLES = {
   '/reports': 'Reports',
   '/settings': 'School Settings',
 };
+
+function PageLoader() {
+  return <div className="card app-card empty-state">Loading page...</div>;
+}
 
 function AppLayout({ theme, toggleTheme }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -158,15 +163,17 @@ function AppLayout({ theme, toggleTheme }) {
 
         <main className="app-content">
           <div className="container-fluid px-0">
-            <Routes>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/students" element={<Students />} />
-              <Route path="/marks" element={<Marks />} />
-              <Route path="/attendance" element={<Attendance />} />
-              <Route path="/reports" element={<Reports />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="*" element={<div className="card app-card empty-state">Page not found.</div>} />
-            </Routes>
+            <Suspense fallback={<PageLoader />}>
+              <Routes>
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/students" element={<Students />} />
+                <Route path="/marks" element={<Marks />} />
+                <Route path="/attendance" element={<Attendance />} />
+                <Route path="/reports" element={<Reports />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="*" element={<div className="card app-card empty-state">Page not found.</div>} />
+              </Routes>
+            </Suspense>
           </div>
         </main>
       </div>
