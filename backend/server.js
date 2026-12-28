@@ -5,17 +5,28 @@ const cors = require('cors');
 const db = require('./config/db');
 const studentRoutes = require('./routes/studentRoutes');
 const markRoutes = require('./routes/markRoutes');
+const reportRoutes = require('./routes/reportRoutes');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok' });
+app.get('/api/health', async (req, res) => {
+  try {
+    await db.authenticate();
+    res.json({ status: 'ok', database: 'connected' });
+  } catch (err) {
+    res.status(503).json({ status: 'error', database: 'disconnected' });
+  }
 });
 
 app.use('/api/students', studentRoutes);
 app.use('/api/marks', markRoutes);
+app.use('/api/reports', reportRoutes);
+
+app.use('/api/*', (req, res) => {
+  res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.originalUrl}` });
+});
 
 app.use((err, req, res, next) => {
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
@@ -47,6 +58,20 @@ async function start() {
   const server = app.listen(port, () => {
     console.log(`Server running at http://localhost:${port}`);
   });
+
+  const shutdown = async () => {
+    server.close(async () => {
+      try {
+        await db.close();
+      } catch (_) {
+        // Ignore close errors during shutdown
+      }
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 
   server.on('error', (error) => {
     if (error.code === 'EADDRINUSE') {
