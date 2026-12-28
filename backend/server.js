@@ -14,9 +14,9 @@ app.use(express.json());
 app.get('/api/health', async (req, res) => {
   try {
     await db.authenticate();
-    res.json({ status: 'ok', database: 'connected' });
+    res.json({ status: 'ok', database: 'connected', dialect: db.dialectName });
   } catch (err) {
-    res.status(503).json({ status: 'error', database: 'disconnected' });
+    res.status(503).json({ status: 'error', database: 'disconnected', dialect: db.dialectName });
   }
 });
 
@@ -37,18 +37,24 @@ app.use((err, req, res, next) => {
 });
 
 async function start() {
-  const missingSettings = ['DB_USER', 'DB_PASSWORD'].filter((setting) => !process.env[setting]);
-  if (missingSettings.length > 0) {
-    console.error(`Missing database settings: ${missingSettings.join(', ')}. Copy backend/.env.example to backend/.env and add your MySQL credentials.`);
-    process.exitCode = 1;
-    return;
+  if (db.dialectName === 'mysql') {
+    const missingSettings = ['DB_USER', 'DB_PASSWORD'].filter((setting) => !process.env[setting]);
+    if (missingSettings.length > 0) {
+      console.error(`Missing database settings: ${missingSettings.join(', ')}. Copy backend/.env.example to backend/.env and add your MySQL credentials.`);
+      process.exitCode = 1;
+      return;
+    }
   }
 
   try {
-    await db.authenticate();
-    console.log('Database connected.');
+    await db.initializeDatabase();
+    if (db.dialectName === 'mysql') {
+      console.log('MySQL database connected.');
+    } else {
+      console.log(`SQLite database ready at ${db.sqlitePath}`);
+    }
   } catch (error) {
-    console.error('Unable to connect to MySQL. Check the backend .env settings and ensure MySQL is running.');
+    console.error(`Unable to connect to ${db.dialectName === 'mysql' ? 'MySQL' : 'SQLite'}. Check the backend .env settings.`);
     const details = error.parent?.code || error.original?.code || error.code || error.message || String(error);
     console.error('Details:', details);
     process.exitCode = 1;
